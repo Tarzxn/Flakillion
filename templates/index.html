@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <title>{{ game_name }}: {{ tagline }}</title>
+  <meta name="description" content="A daily word game. Seven prompts, {{ seconds }} seconds each. Rare answers roll your snowball bigger. Obvious ones barely stick.">
+  <meta name="theme-color" content="#050c22">
+  <meta property="og:title" content="{{ game_name }}">
+  <meta property="og:description" content="{{ tagline|capitalize }} Seven prompts a day. The rarer your answer, the bigger your snowball.">
+  <link rel="icon" href="{{ url_for('static', filename='img/favicon.svg') }}" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@500;700;800;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body data-name="{{ game_name }}" data-tagline="{{ tagline }}" data-per-round="{{ per_round }}" data-seconds="{{ seconds }}">
+  <canvas id="scene" aria-hidden="true"></canvas>
+
+  <!-- top bar -->
+  <header class="top">
+    <a class="brand" href="/" aria-label="{{ game_name }} home">
+      <svg class="brand-flake" viewBox="0 0 24 24" aria-hidden="true"><use href="#flake"/></svg>
+      <span>{{ game_name|upper }}</span>
+    </a>
+    <nav class="modes" aria-label="Game mode">
+      <a href="/" data-mode="daily">Daily</a>
+      <a href="/unlimited" data-mode="unlimited">∞ Unlimited</a>
+    </nav>
+    <div class="top-actions">
+      <button class="icon-btn" id="btn-sound" aria-label="Sound on" title="Sound">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><path class="wave" d="M16 8.5a5 5 0 010 7M18.5 6a8.5 8.5 0 010 12" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/><path class="mute" d="M16 9l6 6M22 9l-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      </button>
+      <button class="icon-btn" id="btn-stats" aria-label="Your stats" title="Stats">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V11M12 20V4M19 20v-6" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" fill="none"/></svg>
+      </button>
+      <button class="icon-btn" id="btn-help" aria-label="How to play" title="How to play">?</button>
+    </div>
+  </header>
+
+  <!-- in-game HUD -->
+  <div class="hud" id="hud">
+    <div class="hud-score"><span id="hud-score">0</span><small>pts</small></div>
+    <div class="hud-size" id="hud-size">a single flake</div>
+  </div>
+  <div class="pips" id="pips" aria-label="Progress"></div>
+  <div class="pop" id="pop" aria-live="polite"></div>
+
+  <!-- title screen -->
+  <section class="overlay title-screen" id="title-screen">
+    <div class="title-inner">
+      <div class="title-flake"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#flake"/></svg></div>
+      <h1 class="title-name">{{ game_name }}</h1>
+      <p class="title-tag">{{ tagline }}</p>
+      <ul class="title-rules">
+        <li><b>{{ per_round }}</b> prompts</li>
+        <li><b>{{ seconds }}s</b> each</li>
+        <li><b>rarer</b> = bigger</li>
+      </ul>
+      <button class="btn primary big" id="btn-start">Start</button>
+      <p class="title-sub" id="title-sub"></p>
+    </div>
+  </section>
+
+  <!-- bottom sheet -->
+  <section class="sheet" id="sheet">
+    <div class="card prompt-card hidden" id="prompt-card">
+      <div class="timer-bar"><i id="timer-fill"></i></div>
+      <div class="prompt-meta">
+        <span id="prompt-num"></span>
+        <span class="timer" id="timer"><svg viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="15.5" class="track"/><circle cx="18" cy="18" r="15.5" class="ring" id="timer-ring"/></svg><b id="timer-num">30</b></span>
+      </div>
+      <h2 class="prompt-text"><span id="prompt-emoji"></span> <span id="prompt-text"></span></h2>
+      <div class="prompt-count" id="prompt-count"></div>
+      <form id="guess-form" autocomplete="off">
+        <input id="guess" name="guess" maxlength="60" placeholder="Think rare…" aria-label="Your answer" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go">
+        <button type="submit" class="btn primary" id="btn-roll">Roll</button>
+      </form>
+      <div class="under-input">
+        <div class="lives" id="lives" aria-label="Tries left"></div>
+        <span class="feedback" id="feedback" role="status"></span>
+        <button class="link-btn" id="btn-skip" type="button">give up</button>
+      </div>
+    </div>
+
+    <div class="card result-card hidden" id="result-card">
+      <div class="result-top">
+        <div class="result-main">
+          <div class="label" id="result-label">You rolled</div>
+          <div class="result-answer" id="result-answer"></div>
+        </div>
+        <div class="tier-badge" id="result-tier"></div>
+      </div>
+      <div class="result-stat" id="result-stat"></div>
+      <div class="reveal" id="reveal"></div>
+      <button class="btn primary wide" id="btn-next">Next prompt →</button>
+    </div>
+  </section>
+
+  <!-- end of round -->
+  <section class="overlay summary hidden" id="summary">
+    <div class="card summary-card">
+      <div class="label" id="summary-title"></div>
+      <div class="summary-score"><span id="summary-score">0</span><small>pts</small></div>
+      <div class="summary-size" id="summary-size"></div>
+      <div class="summary-grid" id="summary-grid"></div>
+      <ol class="summary-list" id="summary-list"></ol>
+      <div class="summary-best" id="summary-best"></div>
+      <div class="row">
+        <button class="btn primary" id="btn-share">Share</button>
+        <button class="btn ghost" id="btn-again"></button>
+      </div>
+      <p class="countdown" id="countdown"></p>
+    </div>
+  </section>
+
+  <!-- how to play -->
+  <dialog id="dlg-help">
+    <h2>How to play</h2>
+    <p>You get <b>{{ per_round }} prompts</b> and <b>{{ seconds }} seconds</b> for each. Type anything that fits.</p>
+    <p><b>The rarer your answer, the bigger your snowball grows.</b> Say “dog” for <i>name an animal</i> and barely any snow sticks. Say “okapi” and it starts to roll.</p>
+    <p>A wrong answer costs one of your three tries. If the timer runs out, that snowball melts. Typos are forgiven when it's clear what you meant.</p>
+    <div class="tier-legend" id="tier-legend"></div>
+    <p class="small"><b>Daily</b>: the same 7 prompts for everyone, new at midnight. <b>Unlimited</b>: as many rounds of 7 as you like.</p>
+    <p class="small">Rarity mostly comes from how often a word turns up in real English writing. Each prompt also hides a few hand-picked <b>Snowflake</b> answers: one in a snowflake.</p>
+    <button class="btn primary wide" data-close>Got it</button>
+  </dialog>
+
+  <dialog id="dlg-stats">
+    <h2>Your snow globe</h2>
+    <div class="stats-grid" id="stats-grid"></div>
+    <h3>Snowflakes found</h3>
+    <div class="chips" id="stats-flakes"></div>
+    <button class="btn primary wide" data-close>Close</button>
+  </dialog>
+
+  <div class="toast" id="toast"></div>
+
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="flake" viewBox="0 0 24 24">
+      <g stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none">
+        <path d="M12 2v20M3.3 7l17.4 10M3.3 17L20.7 7"/>
+        <path d="M9.5 3.8L12 6l2.5-2.2M9.5 20.2L12 18l2.5 2.2M4.2 10.2l3-.9.6-3.1M19.8 13.8l-3 .9-.6 3.1M4.2 13.8l3 .9.6 3.1M19.8 10.2l-3-.9-.6-3.1"/>
+      </g>
+    </symbol>
+  </svg>
+
+  <script src="{{ url_for('static', filename='js/sound.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/scene.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/game.js') }}"></script>
+</body>
+</html>
